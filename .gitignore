@@ -1,0 +1,16 @@
+.venv/
+__pycache__/
+*.pyc
+*.pt
+*.pth
+.matplotlib/
+.DS_Store
+results/smoke_local/
+results/reproduction/
+results/main/figures/
+generated_report_assets/
+
+report/*.aux
+report/*.log
+report/*.out
+

@@ -1,0 +1,55 @@
+{
+  "data": "data/ml-latest-small/ratings.csv",
+  "out": "results/main",
+  "seeds": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9
+  ],
+  "methods": [
+    "baseline",
+    "adv"
+  ],
+  "split_seed": 225,
+  "threshold": 4.0,
+  "epochs": 60,
+  "warmup": 10,
+  "steps": 8,
+  "batch_size": 2048,
+  "dim": 32,
+  "layers": 2,
+  "lr": 0.001,
+  "decay": 0.0001,
+  "beta": 1.0,
+  "edge_budget": 0.01,
+  "attack_lr": 1.0,
+  "eval_every": 5,
+  "k": 20,
+  "threads": 2,
+  "device": "cpu",
+  "smoke": false,
+  "data_summary": {
+    "dataset": "MovieLens latest-small (2018-09-26 snapshot)",
+    "raw_ratings": 100836,
+    "users": 610,
+    "rated_items": 9724,
+    "positive_threshold": 4.0,
+    "train": 34492,
+    "validation": 4608,
+    "test": 9480,
+    "split_seed": 225,
+    "ratings_sha256": "aa289ca83157595d0df6aea1be6a4ded676ddc4385472e8313a8ed9805352646"
+  },
+  "environment": {
+    "python": "3.12.14",
+    "torch": "2.15.0+cpu",
+    "numpy": "2.5.4"
+  }
+}

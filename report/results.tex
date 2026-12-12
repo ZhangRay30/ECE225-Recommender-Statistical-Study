@@ -1,0 +1,23 @@
+\newcommand{\NumSeeds}{10}
+\newcommand{\NumUsers}{610}
+\newcommand{\NumItems}{9724}
+\newcommand{\NumTrain}{34,492}
+\newcommand{\NumVal}{4,608}
+\newcommand{\NumTest}{9,480}
+\newcommand{\AttackProbRange}{0.500005--0.500076}
+\newcommand{\MeanDiff}{-0.000142}
+\newcommand{\CILow}{-0.000374}
+\newcommand{\CIHigh}{0.000090}
+\newcommand{\TPvalue}{0.198217}
+\newcommand{\SignPvalue}{0.078125}
+\newcommand{\ResultInterpretation}{The primary interval includes zero; these runs do not establish a nonzero conditional mean difference. This is not proof of equivalence.}
+\newcommand{\ResultRows}{
+NDCG@20 & 0.14231 $\pm$ 0.00562 & 0.14216 $\pm$ 0.00557 & -0.00014 \\
+Recall@20 & 0.14508 $\pm$ 0.00478 & 0.14525 $\pm$ 0.00488 & +0.00017 \\
+Precision@20 & 0.08130 $\pm$ 0.00246 & 0.08127 $\pm$ 0.00245 & -0.00002 \\
+}
+\newcommand{\GroupRows}{
+Low ($<$20) & 216 & -0.00024 & [-0.00059, +0.00010] \\
+Medium (20-99) & 294 & +0.00003 & [-0.00014, +0.00021] \\
+High ($\geq$100) & 98 & -0.00045 & [-0.00158, +0.00067] \\
+}

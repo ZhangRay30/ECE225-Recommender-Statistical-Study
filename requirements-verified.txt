@@ -1,0 +1,5 @@
+# Exact top-level versions used for the delivered CPU experiment, Python 3.12.14.
+numpy==2.5.4
+torch==2.15.0
+scipy==1.18.1
+matplotlib==3.11.2

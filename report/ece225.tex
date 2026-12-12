@@ -1,0 +1,150 @@
+\documentclass[10pt,letterpaper]{article}
+\usepackage[margin=0.72in]{geometry}
+\usepackage{amsmath,amssymb,graphicx,booktabs}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage[hidelinks]{hyperref}
+\hypersetup{pdfauthor={Ray Zhang},pdftitle={Is a Recommendation Gain Reliable? A Paired Statistical Study of LightGCN Training}}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{5pt}
+\input{results.tex}
+\title{Is a Recommendation Gain Reliable?\\A Paired Statistical Study of LightGCN Training}
+\author{Ray Zhang \quad ECE 225}
+\date{}
+\begin{document}
+\maketitle
+\vspace{-1.6em}
+\begin{abstract}
+A single recommendation score does not distinguish a method effect from training randomness. This project studies LightGCN and a simplified adversarially guided graph-perturbation training variant on a fixed MovieLens latest-small split. Bayesian Personalized Ranking (BPR) connects preference modeling to conditional probability and likelihood; Bernoulli graph masks connect the training variant to Monte Carlo estimation. We run \NumSeeds{} matched seeds and estimate the mean difference in test NDCG@20 with a paired confidence interval. The observed mean difference is \MeanDiff{}, with a 95\% interval [\CILow{}, \CIHigh{}]. Our inference applies to this fixed experimental setup. It concerns clean-data ranking performance, not demonstrated adversarial robustness.
+\end{abstract}
+
+\section{Question, data, and preprocessing}
+The research question is whether graph-perturbation training changes the \emph{expected} ranking score over training randomness, rather than whether one run produces a higher score. We fix NDCG@20 as the primary endpoint before the repeated run. We also report recall@20 and precision@20. Comparisons across activity groups are descriptive. The contribution is a controlled statistical comparison, not a new recommendation architecture.
+
+The supplied dataset is \textbf{MovieLens latest-small, September 26, 2018 snapshot}, not MovieLens-100K. It contains 100,836 ratings from \NumUsers{} users and \NumItems{} distinct rated movies; the movie metadata also includes titles without ratings. We use the rated-item catalog. Ratings of at least 4 stars are treated as positive implicit feedback. Lower ratings are not positive edges; a missing positive label is not evidence of actual dislike. Dataset provenance is recorded by SHA-256 in the experiment configuration. MovieLens is credited to GroupLens \cite{movielens}.
+
+Within each user, a fixed pseudorandom split (seed 225) reserves approximately 20\% of positive interactions for testing and 10\% for validation; integer rounding and a minimum of one observation per held-out set apply when a user has at least three positives. Remaining positives form the training graph. Users with fewer than three positives have no held-out observations and are omitted from those evaluation averages. This produces \NumTrain{} training, \NumVal{} validation, and \NumTest{} test edges. The graph contains training edges only.
+
+We first sample an eligible user uniformly, then select one of their training-positive items uniformly. A negative item is drawn uniformly from the remaining catalog, excluding all of that user's training positives. This targets a user-balanced sampled objective. Validation and test labels are not consulted during negative sampling, so unobserved sampled items may include hidden positives. That ambiguity is an explicit assumption of this implicit-feedback experiment.
+
+\section{Probability model and estimator}
+For user $u$, let $i\succ_u j$ denote preference for item $i$ over item $j$. BPR models
+\begin{equation}
+ P(i\succ_u j\mid\Theta)=\sigma(s_{ui}-s_{uj}),\qquad \sigma(x)=(1+e^{-x})^{-1}.
+\end{equation}
+Treating sampled comparisons as conditionally independent gives a negative log-likelihood equal to the sum of $-\log\sigma(s_{ui}-s_{uj})$ over pairs. BPR combines a likelihood with a parameter prior \cite{bpr}. A Gaussian prior motivates a quadratic penalty. Our implementation uses a sampled-embedding L2 penalty, not an exact full-parameter Gaussian MAP objective: sampling frequencies determine its effective weighting. A sigmoid score is a modeling device, not a demonstrated calibrated probability of real user preference.
+\newpage
+
+\section{Models and controlled training}
+\textbf{Shared baseline.} LightGCN propagates embeddings linearly over a normalized user--item graph \cite{lightgcn}. For training adjacency $A$ and degree matrix $D$, define $S=D^{-1/2}AD^{-1/2}$, with zero inverse degree for isolated nodes. The model computes
+\begin{equation}
+ E^{(\ell+1)}=SE^{(\ell)},\quad
+ \bar E=\frac{1}{L+1}\sum_{\ell=0}^{L}E^{(\ell)},\quad
+ s_{ui}=\bar e_u^\top\bar e_i.
+\end{equation}
+The same fixed normalized adjacency is used at each layer; averaging the layer representations combines information from different neighborhood distances.
+
+\textbf{Perturbation variant.} Inspired by graph-adversarial recommendation work \cite{advgraph}, we sample a fixed candidate pool $C$ of distinct user--item training nonedges for each seed, with $|C|=\lfloor0.01|E_{\rm train}|\rfloor$. Every added edge is mirrored, preserving an undirected bipartite graph. Added edges connect users to items only. Independent Bernoulli masks select candidate edges:
+\begin{equation}
+ B_e\sim\operatorname{Bernoulli}(p_e),\qquad p_e=\sigma(\phi_e).
+\end{equation}
+Conditionally on the current logits, the number of additions has mean $\sum_e p_e$ and variance $\sum_e p_e(1-p_e)$. The candidate-pool size gives a hard upper bound on additions; the expected initial number is half that bound. We recompute graph normalization after each addition. This is a restricted, stochastic training intervention, not an exact worst-case graph attack or a full reproduction of AdvGraph.
+
+For fixed current model parameters and a sampled training batch, let $f(B)$ be its BPR loss on the perturbed graph. We update mask logits by ascent on $\mathbb E_B[f(B)]$, using the ARM estimator \cite{arm}:
+\begin{equation}
+ \widehat g=\{f(\mathbf1[U>1-p])-f(\mathbf1[U<p])\}(U-\tfrac12),
+ \qquad U_e\stackrel{\rm iid}{\sim}\operatorname{Uniform}(0,1).
+\end{equation}
+The paired masks share random numbers; both losses use the same model and batch. The logits start at zero. Each batch uses one ascent step of size 1, followed by clipping to $[-5,5]$. This unbiased gradient estimator does not imply that a finite run solves the inner optimization. In particular, weak logit movement can leave the variant close to random augmentation.
+
+After 10 warm-up epochs, the model minimizes the mean of clean and perturbed BPR losses, plus the same sampled L2 penalty. Before warm-up, both methods optimize clean BPR. Loss averaging avoids simply doubling the objective scale. Within each seed pair, both models start from the same embeddings and process the same training triples in the same order. Optimizer settings are also matched. Perturbation randomness has a separate generator. Both methods receive the same number of optimizer updates, although the variant requires more computation.
+
+\begin{center}
+\begin{tabular}{ll}
+\toprule
+Setting & Value fixed before the repeated experiment\\
+\midrule
+Independent paired seeds & 0--9\\
+Embedding size / propagation depth & 32 / 2\\
+Initialization / optimizer & $N(0,0.1^2)$ / Adam\\
+Learning rate / L2 coefficient & 0.001 / $10^{-4}$\\
+Epochs / batches per epoch / batch size & 60 / 8 / 2048\\
+Validation frequency / selection & Every 5 epochs / largest validation NDCG@20\\
+Perturbation weight / candidate budget & 1 / 1\% of training edges\\
+Evaluation catalog / $K$ & All rated movies / 20\\
+\bottomrule
+\end{tabular}
+\end{center}
+These are modest fixed compute settings, not claimed optimal hyperparameters. An epoch here denotes eight sampled batches, not one complete pass through every observed interaction. After checkpoint selection, each method is evaluated once on the test labels using the original clean training graph. Training positives are excluded from validation rankings; training and validation positives are excluded from test rankings.
+\newpage
+
+\section{Statistical design and measured results}
+For each eligible test user, binary relevance at rank $r$ is $h_r$. We compute $\mathrm{DCG@20}=\sum_{r=1}^{20}h_r/\log_2(r+1)$ and divide by the ideal DCG for that user's held-out positives. Each reported metric gives equal weight to every eligible user. Training randomness, rather than individual users, supplies the independent experimental replicates.
+
+Let $Y_{m,r}$ be the user-averaged score of method $m$ at seed $r$, and let $D_r=Y_{\mathrm{variant},r}-Y_{\mathrm{baseline},r}$. The estimand is
+\begin{equation}
+ \mu_D=\mathbb E_R[D_R\mid\text{fixed data, split, and training protocol}].
+\end{equation}
+We estimate it by $\bar D=n^{-1}\sum_r D_r$ and use the approximate paired 95\% Student-$t$ interval
+\begin{equation}
+ \bar D\ \pm\ t_{0.975,n-1}\frac{s_D}{\sqrt n},\qquad
+ s_D^2=\frac{\sum_r(D_r-\bar D)^2}{n-1}.
+\end{equation}
+This assumes independent seed replicates and approximately normal mean-difference behavior; $n=10$ limits that approximation. Pairing removes some shared seed variation: $\operatorname{Var}(Y_1-Y_0)=\operatorname{Var}(Y_1)+\operatorname{Var}(Y_0)-2\operatorname{Cov}(Y_1,Y_0)$. The covariance need not be positive, so pairing is not an automatic variance-reduction guarantee.
+
+\begin{center}
+\begin{tabular}{lrrr}
+\toprule
+Metric & LightGCN: mean $\pm$ SD & Variant: mean $\pm$ SD & Mean difference\\
+\midrule
+\ResultRows
+\bottomrule
+\end{tabular}
+\end{center}
+SD describes between-seed variability, not a confidence-interval half-width. The primary NDCG difference is \MeanDiff{}, with 95\% CI [\CILow{}, \CIHigh{}]. The two-sided paired $t$ test of $H_0:\mu_D=0$ gives $p=\TPvalue{}$. A supplemental exact sign-flip test over all $2^{10}$ signs gives $p=\SignPvalue{}$; its null requires sign exchangeability, a stronger assumption than merely zero mean. \ResultInterpretation{}
+
+\begin{center}
+\includegraphics[width=\linewidth]{paired_results.pdf}
+\end{center}
+\textbf{Figure 1.} Left: each line connects the two methods under one seed. Right: individual paired differences and the estimated mean with its 95\% interval. Scores average over 608 eligible test users. The three zero differences correspond to seeds for which both selected checkpoints precede the perturbation stage.
+
+\textbf{Interpretation boundary.} Statistical evidence for a nonzero mean does not establish a practically meaningful effect. Conversely, an interval containing zero does not establish equivalence. No practical-equivalence margin was specified. Clean-graph test performance also cannot establish robustness to a test-time attack; that would require a separate controlled attack evaluation.
+\newpage
+
+\section{Activity groups, limitations, and reproducibility}
+We descriptively group users by their number of \emph{training} positives: fewer than 20, 20--99, and at least 100. Group definitions use no held-out outcomes. For each group, its user-averaged score is calculated separately for each seed before paired inference; the user--seed rows are not pooled as independent samples.
+
+\begin{center}
+\begin{tabular}{lrrr}
+\toprule
+Training activity & Test users & Mean NDCG difference & Exploratory 95\% CI\\
+\midrule
+\GroupRows
+\bottomrule
+\end{tabular}
+\end{center}
+These unadjusted intervals are exploratory; differences between groups are not tested. Selecting a favorable group would not support the primary claim. Repeated users across seeds must not be counted as independent trials.
+
+\textbf{Perturbation diagnostic.} Final mean edge-inclusion probabilities range from \AttackProbRange{} across seeds, near the initial 0.5. This suggests weak average adaptation, although the average can conceal individual logit changes. These results are not evidence about a strong optimized adversary.
+
+\textbf{Limitations.} The evidence is limited to one MovieLens snapshot and one random split. It does not establish performance on another population or under a chronological evaluation. Intervals cover training randomness only. Cold catalog items have no training-positive edges or content features. Missing positives may reflect exposure rather than dislike; thresholding discards rating information. The short training run limits the comparison. The perturbation search is also restricted: it uses a small candidate pool and just one ascent step per batch. No universal claim about adversarial training or causal claim about preferences follows.
+
+\textbf{Checkpoint diagnostic.} For seeds 4, 5, and 6, both methods select epoch 10, before perturbation training begins. These pairs therefore have identical test scores. For seed 3, validation selects epoch 60 for the baseline and epoch 15 for the variant; this pair has the largest negative difference. Thus the experiment measures the entire training-and-selection procedure. It does not isolate the effect at a common final epoch. Examining that effect would require a separately specified comparison, rather than choosing an epoch after observing the test results.
+
+\textbf{Code and reproducibility.} The public repository is
+\begin{center}
+\url{https://github.com/ZhangRay30/ECE225-Recommender-Statistical-Study}
+\end{center}
+The repository contains the code and data needed to repeat the experiment. Saved results allow the reported statistics to be checked without retraining. The README provides setup instructions. Run \texttt{python code/main.py --out results/reproduction} to repeat training. To analyze the saved results, run \texttt{python code/analyze.py --results results/main}. Model weights are generated locally. All six protocol checks passed; their implementation is available in \texttt{code/test\_protocol.py}.
+
+
+
+\newpage
+\begin{thebibliography}{9}\setlength{\itemsep}{0pt}\small
+\bibitem{lightgcn} X. He et al. LightGCN: Simplifying and Powering Graph Convolution Network for Recommendation. SIGIR, 2020. \url{https://arxiv.org/abs/2002.02126}.
+\bibitem{bpr} S. Rendle et al. BPR: Bayesian Personalized Ranking from Implicit Feedback. UAI, 2009. \url{https://arxiv.org/abs/1205.2618}.
+\bibitem{arm} M. Yin and M. Zhou. ARM: Augment-REINFORCE-Merge Gradient for Stochastic Binary Networks. ICLR, 2019. \url{https://arxiv.org/abs/1807.11143}.
+\bibitem{advgraph} H. Chen et al. Adversarial Graph Perturbations for Recommendations at Scale. SIGIR, 2022, pp. 1854--1858.
+\bibitem{movielens} F. M. Harper and J. A. Konstan. The MovieLens Datasets: History and Context. ACM TiiS 5(4), 2015. \url{https://doi.org/10.1145/2827872}.
+\end{thebibliography}
+\end{document}
